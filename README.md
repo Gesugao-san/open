@@ -15,13 +15,36 @@ https://gesugao-san.github.io/open/unigetui?manager=<manager>&source=<source>&id
 | Parameter | Short | Required | Default |
 |-----------|-------|----------|---------|
 | `manager` | `m`   | no       | `scoop` |
-| `source`  | `s`   | no*      | `main` for Scoop |
+| `source`  | `s`   | no       | the manager's default source (see below) |
 | `id`      | `i`   | yes      | — |
+| `version` | `v`   | no       | latest |
+| `name`    | `n`   | no       | — (only shown while UniGetUI looks the package up) |
 
-\* Managers other than Scoop have no default source, so `source` must be given.
+The handler name (`unigetui`) is case-insensitive; values are passed as-is.
+A repeated parameter, including a full key next to its short form
+(`?i=a&id=b`), makes the link ambiguous and is rejected — UniGetUI does the same.
 
-If both a full and a short key are present, the full one wins. The handler name
-(`unigetui`) is case-insensitive; parameter values are passed as-is.
+### Managers and default sources
+
+`manager` takes UniGetUI's internal manager id. The defaults below are the ones
+UniGetUI itself uses.
+
+| In UniGetUI | `manager` | Default `source` |
+|-------------|-----------|------------------|
+| WinGet | `winget` | `winget` |
+| Scoop | `scoop` | `main` |
+| Chocolatey | `chocolatey` | `community` |
+| Npm | `npm` | `npm` |
+| Bun | `bun` | `Bun` |
+| Pip | `pip` | `pip` |
+| Cargo | `cargo` | `crates.io` |
+| vcpkg | `vcpkg` | `x64-windows` (most common triplet) |
+| .NET Tool | `dotnet-tool` | `nuget.org` |
+| PowerShell 7.x | `pwsh` | `PSGallery` |
+| PowerShell 5.x | `winps` | `PSGallery` |
+| Installer packages | `installer` | `Installer packages` |
+
+A manager missing from this table needs an explicit `source`.
 
 ### Examples
 
@@ -30,6 +53,7 @@ If both a full and a short key are present, the full one wins. The handler name
 | [`/open/unigetui?s=gesu&i=NBT-Studio`](https://gesugao-san.github.io/open/unigetui?s=gesu&i=NBT-Studio) | `NBT-Studio` from the `gesu` bucket |
 | [`/open/unigetui?i=7zip`](https://gesugao-san.github.io/open/unigetui?i=7zip) | `7zip` from Scoop `main` |
 | [`/open/unigetui?m=scoop&s=extras&i=vlc`](https://gesugao-san.github.io/open/unigetui?m=scoop&s=extras&i=vlc) | `vlc` from Scoop `extras` |
+| [`/open/unigetui?m=winget&i=Microsoft.PowerToys`](https://gesugao-san.github.io/open/unigetui?m=winget&i=Microsoft.PowerToys) | PowerToys from WinGet |
 
 ### Markdown snippet
 

@@ -6,9 +6,10 @@
   static page handles all packages without CI or generated files.
 
   Routes (handler name is case-insensitive, query only):
-    /open/unigetui?manager=..&source=..&id=..
-    /open/unigetui?m=..&s=..&i=..          (short keys)
-  id is required; manager defaults to scoop, scoop source defaults to main.
+    /open/unigetui?manager=..&source=..&id=..&version=..&name=..
+    /open/unigetui?m=..&s=..&i=..&v=..&n=..   (short keys)
+  id is required; manager defaults to scoop; source defaults to the
+  manager's default source (DEFAULT_SOURCES). Repeated keys are rejected.
   Any extra path segment after the handler is rejected.
 
   Safety: the target scheme is hardcoded per handler, every value goes through
@@ -50,20 +51,21 @@
      * Short query keys and the full names they stand for.
      * @type {Record<string, string>}
      */
-    const ALIASES = { m: "manager", s: "source", i: "id" };
+    const ALIASES = { m: "manager", s: "source", i: "id", v: "version", n: "name" };
 
     /**
-     * Reads query params, expanding short keys (m, s, i) to full names.
-     * A full key wins over its short form when both are given.
+     * Reads query params, expanding short keys to full names.
+     * A repeated parameter (including a full key next to its short form) makes
+     * the link ambiguous, so the whole link is rejected, as UniGetUI itself does.
      * @param {URLSearchParams} q
-     * @returns {Record<string, string>}
+     * @returns {Record<string, string> | null} null on a repeated parameter
      */
     function readQuery(q) {
       const out = {};
       for (const [key, value] of q) {
         const name = ALIASES[key.toLowerCase()] || key.toLowerCase();
-        if (name in out && key.length === 1) continue;
-        out[name] = value;
+        if (name in out) return null;
+        out[name] = value.trim();
       }
       return out;
     }
@@ -72,11 +74,27 @@
     const DEFAULT_MANAGER = "scoop";
 
     /**
-     * Default source per package manager (lookup table).
-     * Managers missing here need an explicit source.
+     * Default source per UniGetUI manager id, as UniGetUI itself defines them
+     * (lookup table). vcpkg uses the most common triplet, x64-windows.
      * @type {Record<string, string>}
      */
-    const DEFAULT_SOURCES = { scoop: "main" };
+    const DEFAULT_SOURCES = {
+      "winget": "winget",
+      "scoop": "main",
+      "chocolatey": "community",
+      "npm": "npm",
+      "bun": "Bun",
+      "pip": "pip",
+      "cargo": "crates.io",
+      "vcpkg": "x64-windows",
+      "dotnet-tool": "nuget.org",
+      "pwsh": "PSGallery",
+      "winps": "PSGallery",
+      "installer": "Installer packages",
+    };
+
+    /** Optional values passed through to UniGetUI when present. */
+    const UNIGETUI_OPTIONAL = ["version", "name"];
 
     /**
      * Handlers keyed by the first path segment (lookup table instead of if/else).
@@ -90,14 +108,19 @@
           if (rest.length > 0) return null;
 
           const v = readQuery(q);
+          if (!v || !v.id) return null;
+
           v.manager = v.manager || DEFAULT_MANAGER;
           v.source = v.source || DEFAULT_SOURCES[v.manager.toLowerCase()];
-          if (!v.source || !v.id) return null;
+          if (!v.source) return null;
 
-          const url = "unigetui://package"
+          let url = "unigetui://package"
             + "?manager=" + encodeURIComponent(v.manager)
             + "&source=" + encodeURIComponent(v.source)
             + "&id=" + encodeURIComponent(v.id);
+          for (const key of UNIGETUI_OPTIONAL) {
+            if (v[key]) url += "&" + key + "=" + encodeURIComponent(v[key]);
+          }
           return { url, id: v.id, source: v.source };
         },
       },
