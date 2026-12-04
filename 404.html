@@ -5,10 +5,11 @@
   GitHub Pages serves this file for every path that does not exist, so one
   static page handles all packages without CI or generated files.
 
-  Routes:
-    /open/unigetui/<id>            -> unigetui://package?manager=scoop&source=gesu&id=<id>
-    /open/unigetui/<id>?source=X   -> same, but with another Scoop bucket
-    /open/unigetui/<id>?manager=Y  -> same, but with another package manager
+  Routes (handler name is case-insensitive, query only):
+    /open/unigetui?manager=..&source=..&id=..
+    /open/unigetui?m=..&s=..&i=..          (short keys)
+  id is required; manager defaults to scoop, scoop source defaults to main.
+  Any extra path segment after the handler is rejected.
 
   Safety: the target scheme is hardcoded per handler, every value goes through
   encodeURIComponent, so the page can only ever open unigetui://, never an
@@ -37,7 +38,7 @@
   </main>
   <main id="fail" hidden>
     <h1>Unknown link</h1>
-    <p>Expected format: <code>/open/unigetui/&lt;package&gt;</code></p>
+    <p>Expected format: <code>/open/unigetui?s=&lt;bucket&gt;&amp;i=&lt;package&gt;</code></p>
   </main>
   <script>
     "use strict";
@@ -46,37 +47,74 @@
     const BASE = "/open/";
 
     /**
+     * Short query keys and the full names they stand for.
+     * @type {Record<string, string>}
+     */
+    const ALIASES = { m: "manager", s: "source", i: "id" };
+
+    /**
+     * Reads query params, expanding short keys (m, s, i) to full names.
+     * A full key wins over its short form when both are given.
+     * @param {URLSearchParams} q
+     * @returns {Record<string, string>}
+     */
+    function readQuery(q) {
+      const out = {};
+      for (const [key, value] of q) {
+        const name = ALIASES[key.toLowerCase()] || key.toLowerCase();
+        if (name in out && key.length === 1) continue;
+        out[name] = value;
+      }
+      return out;
+    }
+
+    /** Package manager used when the query has none. */
+    const DEFAULT_MANAGER = "scoop";
+
+    /**
+     * Default source per package manager (lookup table).
+     * Managers missing here need an explicit source.
+     * @type {Record<string, string>}
+     */
+    const DEFAULT_SOURCES = { scoop: "main" };
+
+    /**
      * Handlers keyed by the first path segment (lookup table instead of if/else).
-     * Each one turns a package id and query params into an app URL.
-     * @type {Record<string, {app: string, build: (id: string, q: URLSearchParams) => {url: string, source: string}}>}
+     * Each one returns the app URL plus display info, or null on bad input.
+     * @type {Record<string, {app: string, build: (rest: string[], q: URLSearchParams) => ({url: string, id: string, source: string} | null)}>}
      */
     const HANDLERS = {
       "unigetui": {
         app: "UniGetUI",
-        build(id, q) {
-          const manager = q.get("manager") || "scoop";
-          const source = q.get("source") || "gesu";
+        build(rest, q) {
+          if (rest.length > 0) return null;
+
+          const v = readQuery(q);
+          v.manager = v.manager || DEFAULT_MANAGER;
+          v.source = v.source || DEFAULT_SOURCES[v.manager.toLowerCase()];
+          if (!v.source || !v.id) return null;
+
           const url = "unigetui://package"
-            + "?manager=" + encodeURIComponent(manager)
-            + "&source=" + encodeURIComponent(source)
-            + "&id=" + encodeURIComponent(id);
-          return { url, source };
+            + "?manager=" + encodeURIComponent(v.manager)
+            + "&source=" + encodeURIComponent(v.source)
+            + "&id=" + encodeURIComponent(v.id);
+          return { url, id: v.id, source: v.source };
         },
       },
     };
 
     /**
-     * Splits the current path into handler name and package id.
-     * @returns {{handler: string, id: string} | null} null when the path is malformed
+     * Splits the current path into handler name and the remaining segments.
+     * @returns {{handler: string, rest: string[]} | null} null when outside BASE
      */
     function parsePath() {
       const path = decodeURIComponent(location.pathname);
       if (!path.toLowerCase().startsWith(BASE)) return null;
 
       const parts = path.slice(BASE.length).split("/").filter(Boolean);
-      if (parts.length !== 2) return null;
+      if (parts.length === 0) return null;
 
-      return { handler: parts[0].toLowerCase(), id: parts[1] };
+      return { handler: parts[0].toLowerCase(), rest: parts.slice(1) };
     }
 
     /** Shows the error block. */
@@ -95,10 +133,12 @@
       const handler = HANDLERS[route.handler];
       if (!handler) return showFail();
 
-      const { url, source } = handler.build(route.id, new URLSearchParams(location.search));
+      const target = handler.build(route.rest, new URLSearchParams(location.search));
+      if (!target) return showFail();
+      const { url, id, source } = target;
 
-      document.title = "Open " + route.id + " in " + handler.app;
-      document.getElementById("pkg").textContent = route.id;
+      document.title = "Open " + id + " in " + handler.app;
+      document.getElementById("pkg").textContent = id;
       document.getElementById("bucket").textContent = source;
       document.getElementById("raw").textContent = url;
       document.getElementById("link").href = url;
