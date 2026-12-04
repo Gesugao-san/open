@@ -1,0 +1,113 @@
+<!DOCTYPE html>
+<!--
+  Universal "open in app" redirector for https://gesugao-san.github.io/open/
+
+  GitHub Pages serves this file for every path that does not exist, so one
+  static page handles all packages without CI or generated files.
+
+  Routes:
+    /open/unigetui/<id>            -> unigetui://package?manager=scoop&source=gesu&id=<id>
+    /open/unigetui/<id>?source=X   -> same, but with another Scoop bucket
+    /open/unigetui/<id>?manager=Y  -> same, but with another package manager
+
+  Safety: the target scheme is hardcoded per handler, every value goes through
+  encodeURIComponent, so the page can only ever open unigetui://, never an
+  arbitrary http(s) site.
+-->
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex">
+  <title>Open in app</title>
+  <style>
+    body { font-family: system-ui, sans-serif; max-width: 40rem; margin: 3rem auto; padding: 0 1rem; line-height: 1.5; }
+    code { background: #8882; padding: 0.1em 0.3em; border-radius: 4px; word-break: break-all; }
+    a.button { display: inline-block; padding: 0.5em 1em; border-radius: 6px; background: #2563eb; color: #fff; text-decoration: none; }
+    [hidden] { display: none; }
+  </style>
+</head>
+<body>
+  <main id="ok" hidden>
+    <h1>Opening <span id="pkg"></span> in UniGetUI…</h1>
+    <p><a class="button" id="link" href="#">Open again</a></p>
+    <p>Nothing happened? Make sure UniGetUI is installed and the
+      <code id="bucket"></code> bucket is added in UniGetUI, then click the button again.</p>
+    <p>Link to copy: <code id="raw"></code></p>
+  </main>
+  <main id="fail" hidden>
+    <h1>Unknown link</h1>
+    <p>Expected format: <code>/open/unigetui/&lt;package&gt;</code></p>
+  </main>
+  <script>
+    "use strict";
+
+    /** Path prefix of this GitHub Pages project site. */
+    const BASE = "/open/";
+
+    /**
+     * Handlers keyed by the first path segment (lookup table instead of if/else).
+     * Each one turns a package id and query params into an app URL.
+     * @type {Record<string, {app: string, build: (id: string, q: URLSearchParams) => {url: string, source: string}}>}
+     */
+    const HANDLERS = {
+      "unigetui": {
+        app: "UniGetUI",
+        build(id, q) {
+          const manager = q.get("manager") || "scoop";
+          const source = q.get("source") || "gesu";
+          const url = "unigetui://package"
+            + "?manager=" + encodeURIComponent(manager)
+            + "&source=" + encodeURIComponent(source)
+            + "&id=" + encodeURIComponent(id);
+          return { url, source };
+        },
+      },
+    };
+
+    /**
+     * Splits the current path into handler name and package id.
+     * @returns {{handler: string, id: string} | null} null when the path is malformed
+     */
+    function parsePath() {
+      const path = decodeURIComponent(location.pathname);
+      if (!path.toLowerCase().startsWith(BASE)) return null;
+
+      const parts = path.slice(BASE.length).split("/").filter(Boolean);
+      if (parts.length !== 2) return null;
+
+      return { handler: parts[0].toLowerCase(), id: parts[1] };
+    }
+
+    /** Shows the error block. */
+    function showFail() {
+      document.getElementById("fail").hidden = false;
+    }
+
+    /**
+     * Fills the page with the target link and opens it once.
+     * No timers and no auto-close: the fallback text stays visible.
+     */
+    function main() {
+      const route = parsePath();
+      if (!route) return showFail();
+
+      const handler = HANDLERS[route.handler];
+      if (!handler) return showFail();
+
+      const { url, source } = handler.build(route.id, new URLSearchParams(location.search));
+
+      document.title = "Open " + route.id + " in " + handler.app;
+      document.getElementById("pkg").textContent = route.id;
+      document.getElementById("bucket").textContent = source;
+      document.getElementById("raw").textContent = url;
+      document.getElementById("link").href = url;
+      document.getElementById("ok").hidden = false;
+
+      location.href = url;
+    }
+
+    main();
+  </script>
+</body>
+</html>
